@@ -10,7 +10,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const IS_PROD = process.env.NODE_ENV === 'production';
-const DATA_DIR = path.resolve(__dirname, 'data');
+const DATA_DIR = process.env.VERCEL
+  ? path.resolve('/tmp', 'multiconsultorias-data')
+  : path.resolve(__dirname, 'data');
 const CASES_FILE = path.join(DATA_DIR, 'cases.json');
 
 interface StoredCase {

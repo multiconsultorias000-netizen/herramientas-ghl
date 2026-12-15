@@ -1,4 +1,4 @@
-import type { RateType, RepairSelection, TermUnit } from '../types/advisory';
+import type { LiquidationMode, RateType, RepairSelection, TermUnit } from '../types/advisory';
 
 export function formatCOP(amount: number): string {
   if (!Number.isFinite(amount)) return '$\u00A00';
@@ -138,10 +138,19 @@ export function calculateAmortization(params: {
 export interface LiquidationResult {
   valid: boolean;
   totalDebt: number;
+  interestPercent: number;
+  projectedInterestAmount: number;
+  totalDebtWithInterest: number;
   cashPercent: number;
   cashPaymentTotal: number;
+  cashSavingsTotal: number;
+  cashSavingsWithInterest: number;
   agreementPercent: number;
   agreementTotal: number;
+  agreementSavingsTotal: number;
+  agreementSavingsWithInterest: number;
+  savingsBetweenModes: number;
+  savingsBetweenModesPercent: number;
   initialPayment: number;
   financedBalance: number;
   installments: number;
@@ -153,22 +162,44 @@ export interface LiquidationResult {
 
 export function calculateLiquidation(params: {
   totalDebt: number;
+  interestPercent?: number;
   cashPercent: number;
+  agreementPercent?: number;
   initialPayment: number;
   installments: number;
 }): LiquidationResult {
   const { totalDebt, cashPercent, initialPayment, installments } = params;
-  const safeCashPct = Math.min(100, Math.max(1, Number.isFinite(cashPercent) && cashPercent > 0 ? cashPercent : 15));
-  const agreementPercent = Math.min(100, safeCashPct + 5);
+  const safeInterestPct = Math.min(
+    500,
+    Math.max(0, Number.isFinite(params.interestPercent) && (params.interestPercent ?? 0) >= 0 ? (params.interestPercent ?? 0) : 0)
+  );
+  const safeCashPct = Math.min(
+    100,
+    Math.max(1, Number.isFinite(cashPercent) && cashPercent > 0 ? cashPercent : 15)
+  );
+  const rawAgreementPct =
+    params.agreementPercent !== undefined && Number.isFinite(params.agreementPercent) && params.agreementPercent > 0
+      ? params.agreementPercent
+      : safeCashPct + 5;
+  const agreementPercent = Math.min(100, Math.max(1, rawAgreementPct));
 
   if (totalDebt <= 0 || !Number.isFinite(totalDebt)) {
     return {
       valid: false,
       totalDebt: 0,
+      interestPercent: safeInterestPct,
+      projectedInterestAmount: 0,
+      totalDebtWithInterest: 0,
       cashPercent: safeCashPct,
       cashPaymentTotal: 0,
+      cashSavingsTotal: 0,
+      cashSavingsWithInterest: 0,
       agreementPercent,
       agreementTotal: 0,
+      agreementSavingsTotal: 0,
+      agreementSavingsWithInterest: 0,
+      savingsBetweenModes: 0,
+      savingsBetweenModesPercent: Number((agreementPercent - safeCashPct).toFixed(2)),
       initialPayment: 0,
       financedBalance: 0,
       installments: Math.max(0, Math.round(installments)),
@@ -179,8 +210,17 @@ export function calculateLiquidation(params: {
     };
   }
 
+  const projectedInterestAmount = totalDebt * (safeInterestPct / 100);
+  const totalDebtWithInterest = totalDebt + projectedInterestAmount;
   const cashPaymentTotal = totalDebt * (safeCashPct / 100);
+  const cashSavingsTotal = Math.max(0, totalDebt - cashPaymentTotal);
+  const cashSavingsWithInterest = Math.max(0, totalDebtWithInterest - cashPaymentTotal);
   const agreementTotal = totalDebt * (agreementPercent / 100);
+  const agreementSavingsTotal = Math.max(0, totalDebt - agreementTotal);
+  const agreementSavingsWithInterest = Math.max(0, totalDebtWithInterest - agreementTotal);
+  const savingsBetweenModes = agreementTotal - cashPaymentTotal;
+  const savingsBetweenModesPercent = Number((agreementPercent - safeCashPct).toFixed(2));
+
   const safeInitial = Math.min(agreementTotal, Math.max(0, Number.isFinite(initialPayment) ? initialPayment : 0));
   const financedBalance = Math.max(0, agreementTotal - safeInitial);
   const safeInstallments = Math.max(1, Math.round(Number.isFinite(installments) && installments > 0 ? installments : 1));
@@ -193,10 +233,19 @@ export function calculateLiquidation(params: {
   return {
     valid: true,
     totalDebt,
+    interestPercent: safeInterestPct,
+    projectedInterestAmount,
+    totalDebtWithInterest,
     cashPercent: safeCashPct,
     cashPaymentTotal,
+    cashSavingsTotal,
+    cashSavingsWithInterest,
     agreementPercent,
     agreementTotal,
+    agreementSavingsTotal,
+    agreementSavingsWithInterest,
+    savingsBetweenModes,
+    savingsBetweenModesPercent,
     initialPayment: safeInitial,
     financedBalance,
     installments: installments > 0 ? safeInstallments : 0,
@@ -210,10 +259,14 @@ export function calculateLiquidation(params: {
 export interface SummaryResult {
   creditAmount: number;
   debtAmount: number;
+  creditCommissionPct: number;
+  liquidationPct: number;
+  liquidationMode: LiquidationMode;
   creditCommission: number;
   liquidationFee: number;
   totalCommissions: number;
   netAvailableForClient: number;
+  debtSavings: number;
 }
 
 export function calculateSummary(params: {
@@ -221,24 +274,31 @@ export function calculateSummary(params: {
   debtAmount: number;
   creditCommissionPct?: number;
   liquidationPct?: number;
+  liquidationMode?: LiquidationMode;
 }): SummaryResult {
   const creditAmount = Math.max(0, params.creditAmount || 0);
   const debtAmount = Math.max(0, params.debtAmount || 0);
-  const creditPct = params.creditCommissionPct ?? 15;
-  const liqPct = params.liquidationPct ?? 15;
+  const creditPct = Math.min(100, Math.max(0, params.creditCommissionPct ?? 15));
+  const liqPct = Math.min(100, Math.max(0, params.liquidationPct ?? 15));
+  const liquidationMode = params.liquidationMode ?? 'contado';
 
   const creditCommission = creditAmount * (creditPct / 100);
   const liquidationFee = debtAmount * (liqPct / 100);
   const totalCommissions = creditCommission + liquidationFee;
   const netAvailableForClient = creditAmount - liquidationFee - creditCommission;
+  const debtSavings = Math.max(0, debtAmount - liquidationFee);
 
   return {
     creditAmount,
     debtAmount,
+    creditCommissionPct: creditPct,
+    liquidationPct: liqPct,
+    liquidationMode,
     creditCommission,
     liquidationFee,
     totalCommissions,
     netAvailableForClient,
+    debtSavings,
   };
 }
 
@@ -267,7 +327,7 @@ export const REPAIR_PRICES = {
   levantamientoEmbargo: 900_000,
 } as const;
 
-export function calculateRepairQuote(sel: RepairSelection): RepairQuoteResult {
+export function calculateRepairQuote(sel: RepairSelection, debtBase = 0): RepairQuoteResult {
   const hasOtherServices =
     sel.eliminacionCastigosQty > 0 ||
     sel.aumentoPuntaje ||
@@ -276,6 +336,8 @@ export function calculateRepairQuote(sel: RepairSelection): RepairQuoteResult {
     sel.negociacionCarteras ||
     sel.prescripcionDeudas;
 
+  const negPct = parseDecimalInput(sel.negociacionPercent || '15');
+  const prescPct = parseDecimalInput(sel.prescripcionPercent || '20');
   const lines: RepairQuoteLine[] = [];
 
   if (sel.eliminacionCastigosQty > 0) {
@@ -310,21 +372,29 @@ export function calculateRepairQuote(sel: RepairSelection): RepairQuoteResult {
     });
   }
   if (sel.negociacionCarteras) {
+    const calculatedNeg = debtBase > 0 ? debtBase * (negPct / 100) : 0;
     lines.push({
       id: 'negociacion',
-      label: 'Negociación de carteras',
-      price: 0,
-      isVariable: true,
-      note: 'Honorarios: 15% al 20% del valor total de la deuda.',
+      label: `Negociación de carteras (${negPct}%)`,
+      price: calculatedNeg,
+      isVariable: debtBase <= 0,
+      note:
+        debtBase > 0
+          ? `Calculado sobre deuda de ${formatCOP(debtBase)} (${negPct}%).`
+          : `Honorarios configurados al ${negPct}% del valor total de la deuda.`,
     });
   }
   if (sel.prescripcionDeudas) {
+    const calculatedPresc = debtBase > 0 ? debtBase * (prescPct / 100) : 0;
     lines.push({
       id: 'prescripcion',
-      label: 'Prescripción de deudas',
-      price: 0,
-      isVariable: true,
-      note: 'Honorarios: 20% al 30% del valor total de la deuda (+8 años mora).',
+      label: `Prescripción de deudas (${prescPct}%)`,
+      price: calculatedPresc,
+      isVariable: debtBase <= 0,
+      note:
+        debtBase > 0
+          ? `Calculado sobre deuda de ${formatCOP(debtBase)} (${prescPct}%, +8 años mora).`
+          : `Honorarios configurados al ${prescPct}% (+8 años mora).`,
     });
   }
   if (sel.levantamientoEmbargo) {
@@ -349,17 +419,22 @@ export function calculateRepairQuote(sel: RepairSelection): RepairQuoteResult {
   };
 }
 
-export function calculateCommissions(baseAmount: number): {
-  honorarios30: number;
-  comision10: number;
-  comision15: number;
+export function calculateCommissions(
+  baseAmount: number,
+  rates?: { honorariosPct?: number }
+): {
+  honorariosPct: number;
+  honorarios: number;
+  netoCliente: number;
 } {
   const safeBase = Math.max(0, Number.isFinite(baseAmount) ? baseAmount : 0);
-  const honorarios30 = safeBase * 0.3;
+  const honorariosPct = Math.min(100, Math.max(0, rates?.honorariosPct ?? 15));
+
+  const honorarios = safeBase * (honorariosPct / 100);
   return {
-    honorarios30,
-    comision10: honorarios30 * 0.1,
-    comision15: honorarios30 * 0.15,
+    honorariosPct,
+    honorarios,
+    netoCliente: Math.max(0, safeBase - honorarios),
   };
 }
 
@@ -375,12 +450,24 @@ export interface GoalsResult {
   liquidationDailyTarget: number;
 }
 
-export function calculateGoals(monthlySalesTarget: number, businessDays: number): GoalsResult {
+export function calculateGoals(
+  monthlySalesTarget: number,
+  businessDays: number,
+  averages?: { creditAvg?: number; liquidationAvg?: number }
+): GoalsResult {
   const safeSales = Math.max(0, Number.isFinite(monthlySalesTarget) ? monthlySalesTarget : 0);
   const safeDays = Math.max(1, Number.isFinite(businessDays) && businessDays > 0 ? businessDays : 1);
 
-  const creditAvg = 100_000_000;
-  const liqAvg = 150_000_000;
+  const creditAvg =
+    averages?.creditAvg !== undefined && Number.isFinite(averages.creditAvg) && averages.creditAvg > 0
+      ? averages.creditAvg
+      : 100_000_000;
+  const liqAvg =
+    averages?.liquidationAvg !== undefined &&
+    Number.isFinite(averages.liquidationAvg) &&
+    averages.liquidationAvg > 0
+      ? averages.liquidationAvg
+      : 150_000_000;
 
   const creditMonthlyVolume = safeSales * creditAvg;
   const liquidationMonthlyVolume = safeSales * liqAvg;

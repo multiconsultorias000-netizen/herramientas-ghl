@@ -172,6 +172,7 @@ interface QuoteModalProps {
   onClose: () => void;
   client: ClientProfile;
   repair: RepairSelection;
+  debtBase: number;
   onPrintPdf: () => void;
   onNotify: (title: string, description?: string, variant?: 'success' | 'info' | 'error') => void;
 }
@@ -181,6 +182,7 @@ export const CotizacionServiciosModal: React.FC<QuoteModalProps> = ({
   onClose,
   client,
   repair,
+  debtBase,
   onPrintPdf,
   onNotify,
 }) => {
@@ -195,7 +197,7 @@ export const CotizacionServiciosModal: React.FC<QuoteModalProps> = ({
 
   if (!open) return null;
 
-  const quote = calculateRepairQuote(repair);
+  const quote = calculateRepairQuote(repair, debtBase);
   const company = client.companyName.trim() || 'Multiconsultorias';
   const clientLabel = client.fullName.trim() || 'Cliente';
 

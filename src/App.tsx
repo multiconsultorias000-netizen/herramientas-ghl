@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { AppHeader } from './components/AppHeader';
-import { CalculadoraTab } from './components/CalculadoraTab';
-import { ComisionesTab } from './components/ComisionesTab';
 import { DiagnosticoTab } from './components/DiagnosticoTab';
-import { LiquidacionTab } from './components/LiquidacionTab';
-import { MetasTab } from './components/MetasTab';
 import {
   CotizacionServiciosModal,
   SavedCasesModal,
@@ -12,12 +9,10 @@ import {
   ToastStack,
 } from './components/Modals';
 import { PrintReportView } from './components/PrintReportView';
-import { ReparacionTab } from './components/ReparacionTab';
-import { ResumenTab } from './components/ResumenTab';
-import { SimuladorTab } from './components/SimuladorTab';
 import type {
   CalcHistoryItem,
   ClientProfile,
+  CommissionRatesState,
   DiagnosticData,
   LiquidationState,
   RepairSelection,
@@ -26,6 +21,29 @@ import type {
   TabId,
   ToastItem,
 } from './types/advisory';
+import { calculateAmortization, parseDecimalInput } from './utils/finance';
+
+const SimuladorTab = lazy(() =>
+  import('./components/SimuladorTab').then((m) => ({ default: m.SimuladorTab }))
+);
+const LiquidacionTab = lazy(() =>
+  import('./components/LiquidacionTab').then((m) => ({ default: m.LiquidacionTab }))
+);
+const ResumenTab = lazy(() =>
+  import('./components/ResumenTab').then((m) => ({ default: m.ResumenTab }))
+);
+const ReparacionTab = lazy(() =>
+  import('./components/ReparacionTab').then((m) => ({ default: m.ReparacionTab }))
+);
+const CalculadoraTab = lazy(() =>
+  import('./components/CalculadoraTab').then((m) => ({ default: m.CalculadoraTab }))
+);
+const ComisionesTab = lazy(() =>
+  import('./components/ComisionesTab').then((m) => ({ default: m.ComisionesTab }))
+);
+const MetasTab = lazy(() =>
+  import('./components/MetasTab').then((m) => ({ default: m.MetasTab }))
+);
 
 const STORAGE_STATE_KEY = 'multiconsultorias_workspace_v1';
 const STORAGE_CASES_KEY = 'multiconsultorias_saved_cases_v1';
@@ -72,15 +90,20 @@ function createInitialSimulator(): SimulatorState {
     rateType: 'MV',
     term: '',
     termUnit: 'Meses',
+    commissionPercent: '15',
   };
 }
 
 function createInitialLiquidation(): LiquidationState {
   return {
     totalDebt: 0,
+    interestPercent: '30',
     cashPercent: '15',
+    agreementPercent: '20',
+    agreementPercentManual: false,
     initialPayment: 0,
     installments: '',
+    selectedMode: 'contado',
   };
 }
 
@@ -93,8 +116,24 @@ function createInitialRepair(): RepairSelection {
     negociacionCarteras: false,
     prescripcionDeudas: false,
     levantamientoEmbargo: false,
+    negociacionPercent: '15',
+    prescripcionPercent: '20',
   };
 }
+
+function createInitialCommissions(): CommissionRatesState {
+  return {
+    baseAmount: 0,
+    honorariosPercent: '15',
+  };
+}
+
+const TabSkeleton = () => (
+  <div className="framer-card rounded-3xl p-8 animate-pulse space-y-4">
+    <div className="h-6 w-48 bg-white/[0.06] rounded-xl" />
+    <div className="h-32 w-full bg-white/[0.04] rounded-2xl" />
+  </div>
+);
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<TabId>('diagnostico');
@@ -103,7 +142,7 @@ export default function App() {
   const [sim, setSim] = useState<SimulatorState>(createInitialSimulator);
   const [liq, setLiq] = useState<LiquidationState>(createInitialLiquidation);
   const [repair, setRepair] = useState<RepairSelection>(createInitialRepair);
-  const [commBaseAmount, setCommBaseAmount] = useState<number>(0);
+  const [commissions, setCommissions] = useState<CommissionRatesState>(createInitialCommissions);
   const [monthlySalesTarget, setMonthlySalesTarget] = useState<number>(10);
   const [businessDays, setBusinessDays] = useState<number>(20);
 
@@ -126,18 +165,31 @@ export default function App() {
     []
   );
 
-  // Hydrate workspace & saved cases from localStorage + backend API
+  // Hydrate workspace & saved cases from localStorage + backend API (with backward compatibility)
   useEffect(() => {
     try {
       const raw = localStorage.getItem(STORAGE_STATE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed.client) setClient(parsed.client);
-        if (parsed.diag) setDiag(parsed.diag);
-        if (parsed.sim) setSim(parsed.sim);
-        if (parsed.liq) setLiq(parsed.liq);
-        if (parsed.repair) setRepair(parsed.repair);
-        if (typeof parsed.commBaseAmount === 'number') setCommBaseAmount(parsed.commBaseAmount);
+        if (parsed.client) setClient({ ...createInitialClient(), ...parsed.client });
+        if (parsed.diag) setDiag({ ...createInitialDiagnostic(), ...parsed.diag });
+        if (parsed.sim) setSim({ ...createInitialSimulator(), ...parsed.sim });
+        if (parsed.liq) setLiq({ ...createInitialLiquidation(), ...parsed.liq });
+        if (parsed.repair) setRepair({ ...createInitialRepair(), ...parsed.repair });
+        if (parsed.commissions) {
+          const legacyHon = parsed.commissions.honorariosPercent;
+          const migratedHon =
+            parsed.schemaVersion !== 2 && legacyHon === '30' ? '15' : legacyHon;
+          setCommissions({
+            baseAmount:
+              typeof parsed.commissions.baseAmount === 'number'
+                ? parsed.commissions.baseAmount
+                : 0,
+            honorariosPercent: migratedHon || '15',
+          });
+        } else if (typeof parsed.commBaseAmount === 'number') {
+          setCommissions((prev) => ({ ...prev, baseAmount: parsed.commBaseAmount }));
+        }
         if (typeof parsed.monthlySalesTarget === 'number')
           setMonthlySalesTarget(parsed.monthlySalesTarget);
         if (typeof parsed.businessDays === 'number') setBusinessDays(parsed.businessDays);
@@ -173,12 +225,13 @@ export default function App() {
       localStorage.setItem(
         STORAGE_STATE_KEY,
         JSON.stringify({
+          schemaVersion: 2,
           client,
           diag,
           sim,
           liq,
           repair,
-          commBaseAmount,
+          commissions,
           monthlySalesTarget,
           businessDays,
         })
@@ -186,7 +239,7 @@ export default function App() {
     } catch {
       // Ignore quota errors
     }
-  }, [client, diag, sim, liq, repair, commBaseAmount, monthlySalesTarget, businessDays]);
+  }, [client, diag, sim, liq, repair, commissions, monthlySalesTarget, businessDays]);
 
   const handleClientChange = (patch: Partial<ClientProfile>) => {
     setClient((prev) => ({ ...prev, ...patch }));
@@ -215,6 +268,10 @@ export default function App() {
     setRepair((prev) => ({ ...prev, ...patch }));
   };
 
+  const handleCommissionsChange = (patch: Partial<CommissionRatesState>) => {
+    setCommissions((prev) => ({ ...prev, ...patch }));
+  };
+
   const handleClearData = () => {
     setClient((prev) => ({
       companyName: prev.companyName || 'Multiconsultorias',
@@ -225,7 +282,7 @@ export default function App() {
     setSim(createInitialSimulator());
     setLiq(createInitialLiquidation());
     setRepair(createInitialRepair());
-    setCommBaseAmount(0);
+    setCommissions(createInitialCommissions());
     notify('Datos limpiados', 'El formulario del cliente fue reiniciado.', 'info');
   };
 
@@ -238,6 +295,7 @@ export default function App() {
       simulator: sim,
       liquidation: liq,
       repair,
+      commissions,
     };
 
     const nextCases = [newCase, ...savedCases];
@@ -272,11 +330,18 @@ export default function App() {
   };
 
   const handleLoadCase = (item: SavedCase) => {
-    setClient(item.client);
-    setDiag(item.diagnostic);
-    setSim(item.simulator);
-    setLiq(item.liquidation);
-    setRepair(item.repair);
+    setClient({ ...createInitialClient(), ...item.client });
+    setDiag({ ...createInitialDiagnostic(), ...item.diagnostic });
+    setSim({ ...createInitialSimulator(), ...item.simulator });
+    setLiq({ ...createInitialLiquidation(), ...item.liquidation });
+    setRepair({ ...createInitialRepair(), ...item.repair });
+    if (item.commissions) {
+      setCommissions({
+        baseAmount:
+          typeof item.commissions.baseAmount === 'number' ? item.commissions.baseAmount : 0,
+        honorariosPercent: item.commissions.honorariosPercent || '15',
+      });
+    }
     notify('Caso cargado', `Trabajando con ${item.client.fullName || 'Cliente'}.`);
   };
 
@@ -314,141 +379,190 @@ export default function App() {
     window.print();
   };
 
+  const activeCreditPct = Math.min(
+    100,
+    Math.max(0, sim.commissionPercent.trim() === '' ? 15 : parseDecimalInput(sim.commissionPercent))
+  );
+  const cashPct = Math.min(100, Math.max(1, parseDecimalInput(liq.cashPercent) || 15));
+  const agreementPct = Math.min(
+    100,
+    Math.max(
+      1,
+      liq.agreementPercentManual && parseDecimalInput(liq.agreementPercent) > 0
+        ? parseDecimalInput(liq.agreementPercent)
+        : cashPct + 5
+    )
+  );
+  const activeLiquidationPct = liq.selectedMode === 'acuerdo' ? agreementPct : cashPct;
+  const simPreview = calculateAmortization({
+    principal: sim.amount,
+    ratePercent: parseDecimalInput(sim.interestRate),
+    rateType: sim.rateType,
+    termValue: parseDecimalInput(sim.term),
+    termUnit: sim.termUnit,
+  });
+
   return (
-    <div className="min-h-screen bg-[#050806] text-zinc-100 flex flex-col">
-      <AppHeader
-        client={client}
-        onClientChange={handleClientChange}
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        onClearData={handleClearData}
-        savedCount={savedCases.length}
-        onOpenSavedCases={() => setSavedCasesModalOpen(true)}
-      />
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen framer-bg text-zinc-100 flex flex-col">
+        <AppHeader
+          client={client}
+          onClientChange={handleClientChange}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          onClearData={handleClearData}
+          onSaveCase={handleSaveCase}
+          savedCount={savedCases.length}
+          onOpenSavedCases={() => setSavedCasesModalOpen(true)}
+        />
 
-      <main className="no-print flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pb-16 pt-2">
-        <div
-          id={`panel-${activeTab}`}
-          role="tabpanel"
-          aria-labelledby={`tab-${activeTab}`}
-        >
-          {activeTab === 'diagnostico' && (
-            <DiagnosticoTab
-              client={client}
-              onClientChange={handleClientChange}
-              diag={diag}
-              onDiagChange={handleDiagChange}
-              onOpenSummaryModal={() => setSummaryModalOpen(true)}
-              onSaveCase={handleSaveCase}
-              onPrintPdf={handlePrintPdf}
-              onNotify={notify}
-            />
-          )}
+        <main className="no-print flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pb-16 pt-2">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              id={`panel-${activeTab}`}
+              role="tabpanel"
+              aria-labelledby={`tab-${activeTab}`}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
+            >
+              <Suspense fallback={<TabSkeleton />}>
+                {activeTab === 'diagnostico' && (
+                  <DiagnosticoTab
+                    client={client}
+                    onClientChange={handleClientChange}
+                    diag={diag}
+                    onDiagChange={handleDiagChange}
+                    creditCommissionPct={activeCreditPct}
+                    liquidationPct={activeLiquidationPct}
+                    onOpenSummaryModal={() => setSummaryModalOpen(true)}
+                    onSaveCase={handleSaveCase}
+                    onPrintPdf={handlePrintPdf}
+                    onNotify={notify}
+                  />
+                )}
 
-          {activeTab === 'simulador' && (
-            <SimuladorTab
-              client={client}
-              sim={sim}
-              onSimChange={handleSimChange}
-              onPrintPdf={handlePrintPdf}
-              onNotify={notify}
-            />
-          )}
+                {activeTab === 'simulador' && (
+                  <SimuladorTab
+                    client={client}
+                    sim={sim}
+                    onSimChange={handleSimChange}
+                    onNavigateTab={setActiveTab}
+                    onPrintPdf={handlePrintPdf}
+                    onNotify={notify}
+                  />
+                )}
 
-          {activeTab === 'liquidacion' && (
-            <LiquidacionTab
-              client={client}
-              liq={liq}
-              onLiqChange={handleLiqChange}
-              onPrintPdf={handlePrintPdf}
-              onNotify={notify}
-            />
-          )}
+                {activeTab === 'liquidacion' && (
+                  <LiquidacionTab
+                    client={client}
+                    liq={liq}
+                    simInterestAmount={simPreview.valid ? simPreview.totalInterest : 0}
+                    onLiqChange={handleLiqChange}
+                    onNavigateTab={setActiveTab}
+                    onPrintPdf={handlePrintPdf}
+                    onNotify={notify}
+                  />
+                )}
 
-          {activeTab === 'resumen' && (
-            <ResumenTab
-              client={client}
-              sim={sim}
-              liq={liq}
-              onPrintPdf={handlePrintPdf}
-              onNotify={notify}
-            />
-          )}
+                {activeTab === 'resumen' && (
+                  <ResumenTab
+                    client={client}
+                    sim={sim}
+                    liq={liq}
+                    onSimChange={handleSimChange}
+                    onLiqChange={handleLiqChange}
+                    onNavigateTab={setActiveTab}
+                    onSaveCase={handleSaveCase}
+                    onPrintPdf={handlePrintPdf}
+                    onNotify={notify}
+                  />
+                )}
 
-          {activeTab === 'reparacion' && (
-            <ReparacionTab
-              repair={repair}
-              onRepairChange={handleRepairChange}
-              onResetRepair={() => setRepair(createInitialRepair())}
-              onOpenQuoteModal={() => setQuoteModalOpen(true)}
-            />
-          )}
+                {activeTab === 'reparacion' && (
+                  <ReparacionTab
+                    repair={repair}
+                    debtBase={liq.totalDebt}
+                    onDebtBaseChange={(val) => handleLiqChange({ totalDebt: val })}
+                    onRepairChange={handleRepairChange}
+                    onResetRepair={() => setRepair(createInitialRepair())}
+                    onOpenQuoteModal={() => setQuoteModalOpen(true)}
+                  />
+                )}
 
-          {activeTab === 'calculadora' && (
-            <CalculadoraTab
-              history={calcHistory}
-              onAddHistory={handleAddCalcHistory}
-              onClearHistory={handleClearCalcHistory}
-            />
-          )}
+                {activeTab === 'calculadora' && (
+                  <CalculadoraTab
+                    history={calcHistory}
+                    onAddHistory={handleAddCalcHistory}
+                    onClearHistory={handleClearCalcHistory}
+                  />
+                )}
 
-          {activeTab === 'comisiones' && (
-            <ComisionesTab
-              baseAmount={commBaseAmount}
-              onBaseAmountChange={setCommBaseAmount}
-              syncedCreditAmount={sim.amount || diag.requestedAmount}
-            />
-          )}
+                {activeTab === 'comisiones' && (
+                  <ComisionesTab
+                    commissions={commissions}
+                    onCommissionsChange={handleCommissionsChange}
+                    syncedCreditAmount={sim.amount || diag.requestedAmount}
+                    syncedCreditPercent={sim.commissionPercent}
+                    onApplyToSimulator={(pct) => handleSimChange({ commissionPercent: pct })}
+                  />
+                )}
 
-          {activeTab === 'metas' && (
-            <MetasTab
-              monthlySalesTarget={monthlySalesTarget}
-              businessDays={businessDays}
-              onMonthlySalesChange={setMonthlySalesTarget}
-              onBusinessDaysChange={setBusinessDays}
-            />
-          )}
-        </div>
-      </main>
+                {activeTab === 'metas' && (
+                  <MetasTab
+                    monthlySalesTarget={monthlySalesTarget}
+                    businessDays={businessDays}
+                    onMonthlySalesChange={setMonthlySalesTarget}
+                    onBusinessDaysChange={setBusinessDays}
+                  />
+                )}
+              </Suspense>
+            </motion.div>
+          </AnimatePresence>
+        </main>
 
-      <footer className="no-print border-t border-zinc-900 py-5 px-4 text-center text-xs text-zinc-500">
-        {client.companyName || 'Multiconsultorias'} · Plataforma de Diagnóstico, Crédito y
-        Liquidación Legal
-      </footer>
+        <footer className="no-print border-t border-white/[0.06] py-5 px-4 text-center text-xs text-zinc-500">
+          {client.companyName || 'Multiconsultorias'} · Plataforma de Diagnóstico, Crédito y
+          Liquidación Legal
+        </footer>
 
-      {/* Printable PDF Report */}
-      <PrintReportView client={client} diag={diag} sim={sim} liq={liq} repair={repair} />
+        {/* Printable PDF Report */}
+        <PrintReportView client={client} diag={diag} sim={sim} liq={liq} repair={repair} />
 
-      {/* Modals & Toasts */}
-      <TextoResumidoModal
-        open={summaryModalOpen}
-        onClose={() => setSummaryModalOpen(false)}
-        client={client}
-        diag={diag}
-        onNotify={notify}
-      />
+        {/* Modals & Toasts */}
+        <TextoResumidoModal
+          open={summaryModalOpen}
+          onClose={() => setSummaryModalOpen(false)}
+          client={client}
+          diag={diag}
+          onNotify={notify}
+        />
 
-      <CotizacionServiciosModal
-        open={quoteModalOpen}
-        onClose={() => setQuoteModalOpen(false)}
-        client={client}
-        repair={repair}
-        onPrintPdf={handlePrintPdf}
-        onNotify={notify}
-      />
+        <CotizacionServiciosModal
+          open={quoteModalOpen}
+          onClose={() => setQuoteModalOpen(false)}
+          client={client}
+          repair={repair}
+          debtBase={liq.totalDebt}
+          onPrintPdf={handlePrintPdf}
+          onNotify={notify}
+        />
 
-      <SavedCasesModal
-        open={savedCasesModalOpen}
-        onClose={() => setSavedCasesModalOpen(false)}
-        cases={savedCases}
-        onLoadCase={handleLoadCase}
-        onDeleteCase={handleDeleteCase}
-      />
+        <SavedCasesModal
+          open={savedCasesModalOpen}
+          onClose={() => setSavedCasesModalOpen(false)}
+          cases={savedCases}
+          onLoadCase={handleLoadCase}
+          onDeleteCase={handleDeleteCase}
+        />
 
-      <ToastStack
-        toasts={toasts}
-        onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))}
-      />
-    </div>
+        <ToastStack
+          toasts={toasts}
+          onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))}
+        />
+      </div>
+    </MotionConfig>
   );
 }

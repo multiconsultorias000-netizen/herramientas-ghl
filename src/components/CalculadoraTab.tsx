@@ -109,9 +109,9 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
   const livePreview = expression.trim() ? evaluateExpression(expression) : null;
 
   return (
-    <div className="max-w-md mx-auto bg-[#0A100D] border border-zinc-800/90 rounded-2xl overflow-hidden">
-      <div className="p-4 border-b border-zinc-800/80 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
+    <div className="max-w-md mx-auto framer-card rounded-3xl overflow-hidden">
+      <div className="p-4 sm:p-5 border-b border-emerald-500/15 flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5">
           <Calculator className="w-4 h-4 text-emerald-400" aria-hidden="true" />
           <h2 className="text-xs font-bold uppercase tracking-wider text-white">Calculadora</h2>
         </div>
@@ -119,15 +119,17 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
         <div
           role="tablist"
           aria-label="Vistas de calculadora"
-          className="flex items-center gap-1 bg-[#050806] border border-zinc-800 rounded-xl p-1"
+          className="flex items-center gap-1 bg-[#040A06] border border-emerald-500/20 rounded-xl p-1"
         >
           <button
             type="button"
             role="tab"
             aria-selected={subTab === 'teclado'}
             onClick={() => setSubTab('teclado')}
-            className={`px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'teclado' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              subTab === 'teclado'
+                ? 'bg-emerald-500 text-zinc-950'
+                : 'text-zinc-400 hover:text-emerald-200'
             }`}
           >
             Teclado
@@ -137,8 +139,10 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
             role="tab"
             aria-selected={subTab === 'historial'}
             onClick={() => setSubTab('historial')}
-            className={`inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
-              subTab === 'historial' ? 'bg-zinc-800 text-white' : 'text-zinc-400 hover:text-white'
+            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              subTab === 'historial'
+                ? 'bg-emerald-500 text-zinc-950'
+                : 'text-zinc-400 hover:text-emerald-200'
             }`}
           >
             <History className="w-3 h-3" aria-hidden="true" />
@@ -148,9 +152,9 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
       </div>
 
       {subTab === 'teclado' ? (
-        <div className="p-4 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4">
           {/* Display */}
-          <div className="bg-[#050806] border border-zinc-800/90 rounded-xl p-4 min-h-[112px] flex flex-col justify-end text-right">
+          <div className="bg-[#040A06] border border-emerald-500/20 rounded-2xl p-4 min-h-[112px] flex flex-col justify-end text-right">
             <div className="text-sm text-zinc-400 font-mono-num break-all min-h-[20px]">
               {expression || ' '}
             </div>
@@ -161,7 +165,7 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
               {expression ? displayResult : '0'}
             </div>
             {livePreview && livePreview.ok && expression !== displayResult && (
-              <div className="text-xs text-emerald-400/80 font-mono-num mt-1">
+              <div className="text-xs text-emerald-400/90 font-mono-num mt-1">
                 = {livePreview.formatted}
               </div>
             )}
@@ -191,7 +195,7 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
               type="button"
               aria-label="Borrar último carácter"
               onClick={() => handleKeyPress('BACKSPACE')}
-              className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 transition-colors cursor-pointer"
+              className="p-2 rounded-lg text-zinc-400 hover:text-emerald-300 hover:bg-emerald-950/50 transition-colors cursor-pointer"
             >
               <Delete className="w-4 h-4" aria-hidden="true" />
             </button>
@@ -205,7 +209,7 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
                   key={fn}
                   type="button"
                   onClick={() => handleKeyPress(fn)}
-                  className="py-2 rounded-xl text-xs font-semibold font-mono-num bg-[#0D1611] hover:bg-emerald-950/60 text-emerald-300 border border-emerald-900/40 transition-colors cursor-pointer"
+                  className="py-2 rounded-xl text-xs font-semibold font-mono-num bg-[#091810] hover:bg-emerald-950/70 text-emerald-300 border border-emerald-500/25 transition-colors cursor-pointer"
                 >
                   {fn}
                 </button>
@@ -214,7 +218,7 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
           )}
 
           {/* Basic Keypad */}
-          <div className="grid grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-4 gap-3">
             {BASIC_KEYS.flat().map((key) => {
               const isClear = key === 'C';
               const isEquals = key === '=';
@@ -225,14 +229,14 @@ export const CalculadoraTab: React.FC<CalculadoraTabProps> = ({
                   key={key}
                   type="button"
                   onClick={() => handleKeyPress(key)}
-                  className={`py-3.5 rounded-xl text-lg font-bold font-mono-num transition-colors cursor-pointer ${
+                  className={`py-3.5 rounded-2xl text-lg font-bold font-mono-num transition-all active:scale-95 cursor-pointer ${
                     isEquals
-                      ? 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
+                      ? 'emerald-cta'
                       : isClear
-                        ? 'bg-[#1D1212] hover:bg-red-950/60 text-rose-400 border border-red-900/30'
+                        ? 'bg-[#1D1212] hover:bg-red-950/60 text-rose-400 border border-red-900/40'
                         : isOp
-                          ? 'bg-[#121B16] hover:bg-emerald-950/60 text-emerald-400 border border-zinc-800'
-                          : 'bg-[#060B08] hover:bg-zinc-900 text-white border border-zinc-800/80'
+                          ? 'bg-[#091911] hover:bg-emerald-950/70 text-emerald-400 border border-emerald-500/25'
+                          : 'bg-[#050C08] hover:bg-emerald-950/40 text-white border border-emerald-500/15'
                   }`}
                 >
                   {key}

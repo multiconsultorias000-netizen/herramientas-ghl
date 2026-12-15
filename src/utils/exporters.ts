@@ -6,15 +6,21 @@ import {
   type RepairQuoteResult,
 } from './finance';
 
-export const LOGO_PATH = '/src/assets/images/brand_logo_multiconsultorias_1797356105187.jpg';
+export const LOGO_PATH = '/assets/aistudio/5118449523675040692_aa9e8f1a.jpg';
 export const FINANZAS_3D_PATH = '/src/assets/images/finanzas_3d_banner_1797356106045.jpg';
 
-export function buildWhatsAppDiagnosticText(client: ClientProfile, diag: DiagnosticData): string {
+export function buildWhatsAppDiagnosticText(
+  client: ClientProfile,
+  diag: DiagnosticData,
+  rates?: { creditCommissionPct?: number; liquidationPct?: number }
+): string {
   const company = client.companyName.trim() || 'Multiconsultorias';
   const name = client.fullName.trim() || 'Por definir';
   const cedula = client.cedula.trim() || 'Por definir';
   const amount = diag.requestedAmount > 0 ? `${formatCOP(diag.requestedAmount)} COP` : '$0 COP';
   const purpose = diag.purpose.trim() || 'Por definir';
+  const creditPct = rates?.creditCommissionPct ?? 15;
+  const liqPct = rates?.liquidationPct ?? 15;
 
   return [
     `*DIAGNÓSTICO FINANCIERO Y JURÍDICO — ${company.toUpperCase()}*`,
@@ -35,8 +41,8 @@ export function buildWhatsAppDiagnosticText(client: ClientProfile, diag: Diagnos
     `*Propiedades:* Casa (${diag.hasHouse || 'Por definir'}) · Carro (${diag.hasCar || 'Por definir'})`,
     '',
     '*SOLUCIÓN INTEGRAL PERSONALIZADA:*',
-    '1. *Consecución de Crédito:* Ampliamos capacidad de endeudamiento e ingresos para gestionar el mayor capital posible (comisión sobre éxito del 15% sobre lo desembolsado, sin cobros por adelantado).',
-    '2. *Liquidación Financiera:* Liquidación legal de deudas con nuestro grupo jurídico y centros de conciliación privados (15% del valor total de las deudas a liquidar).',
+    `1. *Consecución de Crédito:* Ampliamos capacidad de endeudamiento e ingresos para gestionar el mayor capital posible (honorarios únicos sobre éxito del ${creditPct}%, entre 15% y 20% sobre lo desembolsado; sin cobros por adelantado ni segundos honorarios).`,
+    `2. *Liquidación Financiera:* Liquidación legal de deudas con nuestro grupo jurídico y centros de conciliación privados (${liqPct}% del valor total de las deudas a liquidar).`,
     '',
     'Obtén en *15 días* lo que tardaría de 10 a 15 años ahorrando. ¿Tienes alguna duda o inquietud?',
   ].join('\n');
@@ -89,20 +95,30 @@ export function buildLiquidationWhatsAppText(
   clientName: string,
   liq: LiquidationResult
 ): string {
+  const hasInterest = liq.projectedInterestAmount > 0;
   return [
     `*PROPUESTA DE LIQUIDACIÓN LEGAL — ${(companyName || 'Multiconsultorias').toUpperCase()}*`,
     clientName ? `*Cliente:* ${clientName}` : '',
-    `*Deuda Total:* ${formatCOP(liq.totalDebt)}`,
+    `*Deuda Original:* ${formatCOP(liq.totalDebt)}`,
+    hasInterest
+      ? `*+ Intereses Proyectados (${liq.interestPercent}%):* ${formatCOP(liq.projectedInterestAmount)}`
+      : '',
+    hasInterest
+      ? `*Total sin Liquidar (Deuda + Intereses):* ${formatCOP(liq.totalDebtWithInterest)}`
+      : '',
     '',
     `*Propuesta 1: Pago de Contado (${liq.cashPercent}%)*`,
     `• Pago único: ${formatCOP(liq.cashPaymentTotal)}`,
+    `• Ahorro total${hasInterest ? ' (evitando intereses)' : ''}: ${formatCOP(liq.cashSavingsWithInterest)}`,
     '',
-    `*Propuesta 2: Acuerdo de Pago (${liq.agreementPercent}%)*`,
+    `*Propuesta 2: Financiado (${liq.agreementPercent}%)*`,
     `• Total a pagar: ${formatCOP(liq.agreementTotal)}`,
     `• Cuota inicial: ${formatCOP(liq.initialPayment)}`,
     `• Saldo a financiar: ${formatCOP(liq.financedBalance)}`,
-    `• Valor cuota (${liq.installments} meses): ${formatCOP(liq.monthlyInstallment)}`,
-    `• Ahorro proyectado: ${liq.savingsPercent}%`,
+    `• Valor cuota (${liq.installments || 1} ${(liq.installments || 1) === 1 ? 'mes' : 'meses'}): ${formatCOP(liq.installments > 0 ? liq.monthlyInstallment : liq.financedBalance)}`,
+    `• Ahorro proyectado sobre capital: ${liq.savingsPercent}%`,
+    '',
+    `*Ahorro adicional Contado (${liq.cashPercent}%) vs. Financiado (${liq.agreementPercent}%):* ${formatCOP(Math.abs(liq.savingsBetweenModes))}`,
   ]
     .filter(Boolean)
     .join('\n');
@@ -196,7 +212,13 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export async function downloadPresentationPng(client: ClientProfile, diag: DiagnosticData) {
+export async function downloadPresentationPng(
+  client: ClientProfile,
+  diag: DiagnosticData,
+  rates?: { creditCommissionPct?: number; liquidationPct?: number }
+) {
+  const creditPct = rates?.creditCommissionPct ?? 15;
+  const liqPct = rates?.liquidationPct ?? 15;
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = 1320;
@@ -223,19 +245,21 @@ export async function downloadPresentationPng(client: ClientProfile, diag: Diagn
   const logo = await loadImg(LOGO_PATH);
   if (logo) {
     ctx.save();
-    roundRectPath(ctx, 96, 96, 84, 84, 16);
+    roundRectPath(ctx, 96, 88, 138, 92, 16);
+    ctx.fillStyle = '#000000';
+    ctx.fill();
     ctx.clip();
-    ctx.drawImage(logo, 96, 96, 84, 84);
+    ctx.drawImage(logo, 98, 90, 134, 88);
     ctx.restore();
   }
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = 'bold 40px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(company, 204, 136);
+  ctx.fillText(company, 256, 132);
 
   ctx.fillStyle = '#10B981';
   ctx.font = '600 20px "DM Sans", sans-serif';
-  ctx.fillText('Seguro, Fácil y Rápido • Soluciones Financieras & Jurídicas', 204, 170);
+  ctx.fillText('Seguro, Fácil y Rápido • Soluciones Financieras & Jurídicas', 256, 166);
 
   if (client.fullName.trim()) {
     ctx.fillStyle = '#A1A1AA';
@@ -315,7 +339,7 @@ export async function downloadPresentationPng(client: ClientProfile, diag: Diagn
   ctx.font = '400 18px "DM Sans", sans-serif';
   wrapCanvasText(
     ctx,
-    'Ampliamos tu capacidad de endeudamiento junto con gerentes y analistas bancarios. Sin cobros por adelantado; comisión sobre éxito del 15% del desembolso.',
+    `Ampliamos tu capacidad de endeudamiento junto con gerentes y analistas bancarios. Sin cobros por adelantado; honorarios únicos sobre éxito del ${creditPct}% (15% al 20%), sin segundos honorarios.`,
     124,
     808,
     372,
@@ -323,7 +347,7 @@ export async function downloadPresentationPng(client: ClientProfile, diag: Diagn
   );
   wrapCanvasText(
     ctx,
-    'Liquidación financiera legal con nuestro grupo jurídico y centros de conciliación privados por el 15% del valor total de las deudas a liquidar.',
+    `Liquidación financiera legal con nuestro grupo jurídico y centros de conciliación privados por el ${liqPct}% del valor total de las deudas a liquidar.`,
     584,
     808,
     372,
@@ -389,19 +413,21 @@ export async function downloadSummaryCardPng(params: {
   const logo = await loadImg(LOGO_PATH);
   if (logo) {
     ctx.save();
-    roundRectPath(ctx, 84, 84, 68, 68, 14);
+    roundRectPath(ctx, 84, 80, 114, 76, 14);
+    ctx.fillStyle = '#000000';
+    ctx.fill();
     ctx.clip();
-    ctx.drawImage(logo, 84, 84, 68, 68);
+    ctx.drawImage(logo, 86, 82, 110, 72);
     ctx.restore();
   }
 
   ctx.fillStyle = '#FFFFFF';
   ctx.font = 'bold 34px "Plus Jakarta Sans", sans-serif';
-  ctx.fillText(companyName || 'Multiconsultorias', 172, 118);
+  ctx.fillText(companyName || 'Multiconsultorias', 216, 114);
 
   ctx.fillStyle = '#34D399';
   ctx.font = '600 18px "DM Sans", sans-serif';
-  ctx.fillText(subtitle, 172, 148);
+  ctx.fillText(subtitle, 216, 144);
 
   if (clientName) {
     ctx.fillStyle = '#A1A1AA';

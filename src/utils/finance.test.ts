@@ -48,33 +48,51 @@ test('eaToMvPercent converts Efectiva Anual to Mes Vencido accurately', () => {
   assert.ok(Math.abs(mv - 1.5) < 0.01);
 });
 
-test('calculateLiquidation computes Propuesta 1 & Propuesta 2 and savings breakdown', () => {
+test('calculateLiquidation computes 15% vs 20% totals and exact savings between modes', () => {
   const res = calculateLiquidation({
     totalDebt: 100_000_000,
     cashPercent: 15,
+    agreementPercent: 20,
     initialPayment: 5_000_000,
     installments: 12,
   });
   assert.equal(res.valid, true);
   assert.equal(res.cashPaymentTotal, 15_000_000);
+  assert.equal(res.cashSavingsTotal, 85_000_000);
   assert.equal(res.agreementTotal, 20_000_000);
+  assert.equal(res.agreementSavingsTotal, 80_000_000);
+  assert.equal(res.savingsBetweenModes, 5_000_000);
+  assert.equal(res.savingsBetweenModesPercent, 5);
   assert.equal(res.financedBalance, 15_000_000);
   assert.equal(res.monthlyInstallment, 1_250_000);
   assert.equal(res.savingsPercent, 80);
 });
 
-test('calculateSummary computes commissions and net available cash', () => {
-  const res = calculateSummary({
+test('calculateSummary respects custom credit and liquidation percentages', () => {
+  const resDefault = calculateSummary({
     creditAmount: 100_000_000,
     debtAmount: 100_000_000,
   });
-  assert.equal(res.creditCommission, 15_000_000);
-  assert.equal(res.liquidationFee, 15_000_000);
-  assert.equal(res.totalCommissions, 30_000_000);
-  assert.equal(res.netAvailableForClient, 70_000_000);
+  assert.equal(resDefault.creditCommission, 15_000_000);
+  assert.equal(resDefault.liquidationFee, 15_000_000);
+  assert.equal(resDefault.totalCommissions, 30_000_000);
+  assert.equal(resDefault.netAvailableForClient, 70_000_000);
+
+  const resCustom = calculateSummary({
+    creditAmount: 100_000_000,
+    debtAmount: 100_000_000,
+    creditCommissionPct: 12,
+    liquidationPct: 20,
+    liquidationMode: 'acuerdo',
+  });
+  assert.equal(resCustom.creditCommission, 12_000_000);
+  assert.equal(resCustom.liquidationFee, 20_000_000);
+  assert.equal(resCustom.totalCommissions, 32_000_000);
+  assert.equal(resCustom.netAvailableForClient, 68_000_000);
+  assert.equal(resCustom.debtSavings, 80_000_000);
 });
 
-test('calculateRepairQuote makes Levantamiento de embargo gratis when other services selected', () => {
+test('calculateRepairQuote supports editable percentages and free embargo rule', () => {
   const standalone = calculateRepairQuote({
     eliminacionCastigosQty: 0,
     aumentoPuntaje: false,
@@ -83,28 +101,41 @@ test('calculateRepairQuote makes Levantamiento de embargo gratis when other serv
     negociacionCarteras: false,
     prescripcionDeudas: false,
     levantamientoEmbargo: true,
+    negociacionPercent: '15',
+    prescripcionPercent: '20',
   });
   assert.equal(standalone.total, 900_000);
   assert.equal(standalone.embargoIsFree, false);
 
-  const bundled = calculateRepairQuote({
-    eliminacionCastigosQty: 2,
-    aumentoPuntaje: true,
-    experienciasCrediticias: false,
-    consultaDatacredito: false,
-    negociacionCarteras: false,
-    prescripcionDeudas: false,
-    levantamientoEmbargo: true,
-  });
-  assert.equal(bundled.total, 2 * 900_000 + 1_500_000);
-  assert.equal(bundled.embargoIsFree, true);
+  const bundledWithCustomNeg = calculateRepairQuote(
+    {
+      eliminacionCastigosQty: 1,
+      aumentoPuntaje: false,
+      experienciasCrediticias: false,
+      consultaDatacredito: false,
+      negociacionCarteras: true,
+      prescripcionDeudas: false,
+      levantamientoEmbargo: true,
+      negociacionPercent: '18',
+      prescripcionPercent: '25',
+    },
+    100_000_000
+  );
+  assert.equal(bundledWithCustomNeg.total, 900_000 + 18_000_000);
+  assert.equal(bundledWithCustomNeg.embargoIsFree, true);
 });
 
-test('calculateCommissions and calculateGoals compute expected advisory metrics', () => {
-  const comm = calculateCommissions(100_000_000);
-  assert.equal(comm.honorarios30, 30_000_000);
-  assert.equal(comm.comision10, 3_000_000);
-  assert.equal(comm.comision15, 4_500_000);
+test('calculateCommissions and calculateGoals compute custom and default metrics', () => {
+  const defaultComm = calculateCommissions(100_000_000);
+  assert.equal(defaultComm.honorariosPct, 15);
+  assert.equal(defaultComm.honorarios, 15_000_000);
+  assert.equal(defaultComm.netoCliente, 85_000_000);
+
+  const comm = calculateCommissions(100_000_000, {
+    honorariosPct: 20,
+  });
+  assert.equal(comm.honorarios, 20_000_000);
+  assert.equal(comm.netoCliente, 80_000_000);
 
   const goals = calculateGoals(10, 20);
   assert.equal(goals.dailySalesRequired, 0.5);
@@ -132,4 +163,25 @@ test('evaluateExpression handles arithmetic, percentages, and scientific functio
   assert.equal(evaluateExpression('√(144)').value, 12);
   assert.equal(evaluateExpression('5!').value, 120);
   assert.equal(evaluateExpression('10 ÷ 0').ok, false);
+});
+
+test('calculateLiquidation projects deuda original + intereses and total savings correctly', () => {
+  const res = calculateLiquidation({
+    totalDebt: 100_000_000,
+    interestPercent: 30,
+    cashPercent: 15,
+    agreementPercent: 20,
+    initialPayment: 0,
+    installments: 12,
+  });
+  assert.equal(res.projectedInterestAmount, 30_000_000);
+  assert.equal(res.totalDebtWithInterest, 130_000_000);
+  assert.equal(res.cashPaymentTotal, 15_000_000);
+  assert.equal(res.cashSavingsWithInterest, 115_000_000);
+  assert.equal(res.agreementSavingsWithInterest, 110_000_000);
+  assert.equal(res.savingsBetweenModes, 5_000_000);
+
+  const customGoals = calculateGoals(10, 20, { creditAvg: 80_000_000, liquidationAvg: 120_000_000 });
+  assert.equal(customGoals.creditMonthlyVolume, 800_000_000);
+  assert.equal(customGoals.liquidationMonthlyVolume, 1_200_000_000);
 });

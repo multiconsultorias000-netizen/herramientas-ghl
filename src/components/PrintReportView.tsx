@@ -40,19 +40,39 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
     termValue: parseDecimalInput(sim.term),
     termUnit: sim.termUnit,
   });
+  const cashPct = Math.min(100, Math.max(1, parseDecimalInput(liq.cashPercent) || 15));
+  const agreementPct = Math.min(
+    100,
+    Math.max(
+      1,
+      liq.agreementPercentManual && parseDecimalInput(liq.agreementPercent) > 0
+        ? parseDecimalInput(liq.agreementPercent)
+        : cashPct + 5
+    )
+  );
+  const interestPct =
+    liq.interestPercent?.trim() === '' ? 0 : parseDecimalInput(liq.interestPercent ?? '30');
   const liqResult = calculateLiquidation({
     totalDebt: liq.totalDebt,
-    cashPercent: parseDecimalInput(liq.cashPercent),
+    interestPercent: interestPct,
+    cashPercent: cashPct,
+    agreementPercent: agreementPct,
     initialPayment: liq.initialPayment,
     installments: parseFormattedNumber(liq.installments),
   });
-  const repairQuote = calculateRepairQuote(repair);
-  const cashPct = Math.min(100, Math.max(1, parseDecimalInput(liq.cashPercent) || 15));
+  const repairQuote = calculateRepairQuote(repair, liq.totalDebt);
+  const creditCommissionPct = Math.min(
+    100,
+    Math.max(0, sim.commissionPercent.trim() === '' ? 15 : parseDecimalInput(sim.commissionPercent))
+  );
+  const activeMode = liq.selectedMode || 'contado';
+  const activeLiqPct = activeMode === 'acuerdo' ? agreementPct : cashPct;
   const summary = calculateSummary({
     creditAmount: sim.amount,
     debtAmount: liq.totalDebt,
-    creditCommissionPct: 15,
-    liquidationPct: cashPct,
+    creditCommissionPct,
+    liquidationPct: activeLiqPct,
+    liquidationMode: activeMode,
   });
 
   return (
@@ -60,7 +80,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
       {/* Header */}
       <div className="flex items-center justify-between border-b-2 border-emerald-600 pb-4">
         <div className="flex items-center gap-3">
-          <img src={LOGO_PATH} alt={company} className="w-12 h-12 rounded-lg object-cover" />
+          <img
+            src={LOGO_PATH}
+            alt={company}
+            className="w-20 h-14 rounded-lg object-contain bg-black p-1"
+          />
           <div>
             <h1 className="text-2xl font-bold text-slate-900">{company}</h1>
             <p className="text-xs text-emerald-700 font-semibold">
@@ -152,7 +176,11 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
       {liqResult.valid && (
         <div className="space-y-2 text-xs">
           <h2 className="text-sm font-bold uppercase tracking-wider text-emerald-800 border-b border-slate-200 pb-1">
-            Propuestas de Liquidación Legal (Deuda {formatCOP(liqResult.totalDebt)})
+            Propuestas de Liquidación Legal (Deuda {formatCOP(liqResult.totalDebt)}
+            {liqResult.projectedInterestAmount > 0
+              ? ` + ${liqResult.interestPercent}% Int. = ${formatCOP(liqResult.totalDebtWithInterest)}`
+              : ''}
+            )
           </h2>
           <div className="grid grid-cols-2 gap-3 font-mono-num">
             <div className="border border-slate-200 rounded-lg p-3">
@@ -163,7 +191,7 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
             </div>
             <div className="border border-slate-200 rounded-lg p-3">
               <p className="font-bold text-slate-800">
-                Propuesta 2: Acuerdo ({liqResult.agreementPercent}%)
+                Propuesta 2: Financiado ({liqResult.agreementPercent}%)
               </p>
               <p>Total: {formatCOP(liqResult.agreementTotal)}</p>
               <p>
@@ -188,8 +216,12 @@ export const PrintReportView: React.FC<PrintReportViewProps> = ({
           <div className="grid grid-cols-2 gap-3 bg-emerald-50 border border-emerald-200 rounded-lg p-3 font-mono-num">
             <div>
               <p>Crédito Desembolsado: +{formatCOP(summary.creditAmount)}</p>
-              <p>Liquidación Deuda ({cashPct}%): -{formatCOP(summary.liquidationFee)}</p>
-              <p>Comisión Crédito (15%): -{formatCOP(summary.creditCommission)}</p>
+              <p>
+                Liquidación {activeMode === 'acuerdo' ? 'Financiado' : 'Contado'} ({summary.liquidationPct}%): -{formatCOP(summary.liquidationFee)}
+              </p>
+              <p>
+                Honorarios Crédito ({summary.creditCommissionPct}%): -{formatCOP(summary.creditCommission)}
+              </p>
             </div>
             <div className="text-right">
               <p className="text-slate-600">TOTAL DISPONIBLE PARA EL CLIENTE</p>
