@@ -1,0 +1,6 @@
+{
+  "name": "Multiconsultorias",
+  "description": "Suite integral de diagnóstico crediticio, simulador de amortización, liquidación legal de deudas, reparación crediticia, comisiones y metas.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
