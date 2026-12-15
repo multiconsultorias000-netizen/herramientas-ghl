@@ -280,14 +280,14 @@ export const SimuladorTab: React.FC<SimuladorTabProps> = ({
               </div>
             </div>
 
-            {/* Editable Credit Honorarios % (15% - 20%) synced globally */}
+            {/* Fixed Credit Commission 15% */}
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="sim-commission-pct"
                   className="block text-sm font-medium text-emerald-100"
                 >
-                  Honorarios del Crédito (15% - 20%)
+                  Comisión del Crédito (Fijo)
                 </label>
                 <span className="text-xs font-mono-num text-emerald-400">
                   {formatCOP(commissionPreview)}
@@ -301,39 +301,17 @@ export const SimuladorTab: React.FC<SimuladorTabProps> = ({
                 <input
                   id="sim-commission-pct"
                   type="text"
-                  inputMode="decimal"
-                  value={sim.commissionPercent}
-                  onChange={(e) =>
-                    onSimChange({ commissionPercent: e.target.value.replace(/[^\d.,]/g, '') })
-                  }
-                  placeholder="15"
-                  className="w-full font-mono-num bg-[#050C08] border border-emerald-500/20 focus:border-emerald-400 rounded-2xl pl-10 pr-24 py-3.5 text-base text-white placeholder:text-zinc-600 outline-none transition-colors"
+                  readOnly
+                  value="15"
+                  className="w-full font-mono-num bg-[#050C08]/80 border border-emerald-500/25 rounded-2xl pl-10 pr-24 py-3.5 text-base text-emerald-300 font-bold outline-none cursor-not-allowed"
                 />
-                <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] text-emerald-300/75">
-                  Cobro único
+                <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[11px] text-emerald-300/80 font-bold">
+                  15% Fijo
                 </span>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <div className="flex flex-wrap gap-2">
-                  {['15', '18', '20'].map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => onSimChange({ commissionPercent: preset })}
-                      className={`px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-semibold border transition-colors cursor-pointer ${
-                        sim.commissionPercent === preset
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/60'
-                          : 'bg-[#050C08] text-zinc-400 hover:text-emerald-200 border-emerald-500/20'
-                      }`}
-                    >
-                      {preset}%
-                    </button>
-                  ))}
-                </div>
-                <span className="text-[11px] text-zinc-400">
-                  Sin segundos honorarios ni comisiones
-                </span>
-              </div>
+              <p className="text-[11px] text-zinc-400 pt-0.5">
+                La comisión por gestión de crédito es del 15% exacto (cobro único, sin más cobros).
+              </p>
             </div>
           </div>
 

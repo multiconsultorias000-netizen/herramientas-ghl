@@ -505,8 +505,6 @@ export default function App() {
                     commissions={commissions}
                     onCommissionsChange={handleCommissionsChange}
                     syncedCreditAmount={sim.amount || diag.requestedAmount}
-                    syncedCreditPercent={sim.commissionPercent}
-                    onApplyToSimulator={(pct) => handleSimChange({ commissionPercent: pct })}
                   />
                 )}
 

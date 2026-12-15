@@ -685,8 +685,7 @@ export const DiagnosticoTab: React.FC<DiagnosticoTabProps> = ({
                     ayudamos a conseguir la mayor cantidad posible. No se cobra nada por adelantado,
                     únicamente honorarios sobre éxito del{' '}
                     <strong className="text-emerald-300 font-mono-num">{creditCommissionPct}%</strong>{' '}
-                    (15% al 20% según el caso) sobre el desembolso, sin segundos honorarios ni
-                    segundas comisiones.
+                    sobre el desembolso, sin segundos honorarios ni comisiones adicionales.
                   </p>
                 </div>
 

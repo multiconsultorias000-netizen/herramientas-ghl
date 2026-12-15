@@ -41,7 +41,7 @@ export function buildWhatsAppDiagnosticText(
     `*Propiedades:* Casa (${diag.hasHouse || 'Por definir'}) · Carro (${diag.hasCar || 'Por definir'})`,
     '',
     '*SOLUCIÓN INTEGRAL PERSONALIZADA:*',
-    `1. *Consecución de Crédito:* Ampliamos capacidad de endeudamiento e ingresos para gestionar el mayor capital posible (honorarios únicos sobre éxito del ${creditPct}%, entre 15% y 20% sobre lo desembolsado; sin cobros por adelantado ni segundos honorarios).`,
+    `1. *Consecución de Crédito:* Ampliamos capacidad de endeudamiento e ingresos para gestionar el mayor capital posible (honorarios únicos sobre éxito del ${creditPct}% sobre lo desembolsado; sin cobros por adelantado ni segundos honorarios).`,
     `2. *Liquidación Financiera:* Liquidación legal de deudas con nuestro grupo jurídico y centros de conciliación privados (${liqPct}% del valor total de las deudas a liquidar).`,
     '',
     'Obtén en *15 días* lo que tardaría de 10 a 15 años ahorrando. ¿Tienes alguna duda o inquietud?',
@@ -339,7 +339,7 @@ export async function downloadPresentationPng(
   ctx.font = '400 18px "DM Sans", sans-serif';
   wrapCanvasText(
     ctx,
-    `Ampliamos tu capacidad de endeudamiento junto con gerentes y analistas bancarios. Sin cobros por adelantado; honorarios únicos sobre éxito del ${creditPct}% (15% al 20%), sin segundos honorarios.`,
+    `Ampliamos tu capacidad de endeudamiento junto con gerentes y analistas bancarios. Sin cobros por adelantado; honorarios únicos sobre éxito del ${creditPct}% sobre el desembolso, sin segundos honorarios.`,
     124,
     808,
     372,

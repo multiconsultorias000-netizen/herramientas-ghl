@@ -199,7 +199,7 @@ export const ResumenTab: React.FC<ResumenTabProps> = ({
                 htmlFor="resumen-credit-pct"
                 className="block text-xs font-medium text-emerald-200/85"
               >
-                Honorarios Crédito — Cobro Único (15% - 20%)
+                Honorarios del Crédito (Fijo)
               </label>
               <div className="relative">
                 <Percent
@@ -209,31 +209,12 @@ export const ResumenTab: React.FC<ResumenTabProps> = ({
                 <input
                   id="resumen-credit-pct"
                   type="text"
-                  inputMode="decimal"
-                  value={sim.commissionPercent}
-                  onChange={(e) =>
-                    onSimChange({ commissionPercent: e.target.value.replace(/[^\d.,]/g, '') })
-                  }
-                  placeholder="15"
-                  className="w-full font-mono-num bg-[#050C08] border border-emerald-500/20 focus:border-emerald-400 rounded-xl pl-9 pr-3 py-2.5 text-sm text-white outline-none transition-colors"
+                  readOnly
+                  value="15"
+                  className="w-full font-mono-num bg-[#050C08]/80 border border-emerald-500/20 rounded-xl pl-9 pr-3 py-2.5 text-sm text-emerald-300 font-bold outline-none cursor-not-allowed"
                 />
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {['15', '18', '20'].map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => onSimChange({ commissionPercent: preset })}
-                    className={`px-2 py-0.5 rounded-lg text-[11px] font-mono-num font-semibold border transition-colors cursor-pointer ${
-                      sim.commissionPercent === preset
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/60'
-                        : 'bg-[#050C08] text-zinc-400 hover:text-emerald-200 border-emerald-500/20'
-                    }`}
-                  >
-                    {preset}%
-                  </button>
-                ))}
-              </div>
+              <p className="text-[11px] text-zinc-400">15% fijo sobre el desembolso.</p>
             </div>
 
             <div className="space-y-2">
